@@ -1,84 +1,93 @@
 extends Control
-## TRYCKKNAPPAR FÖR PEKSKÄRM (M269). Spelet läser tangenter i `_unhandled_input`, så en knapp här
-## behöver bara skicka SAMMA tangent — ingen spelmekanik ändras, och tangentbordet fungerar som förut.
+## TRYCKKNAPPAR FÖR PEKSKÄRM (M269/M270). Spelet läser tangenter i `_unhandled_input`, så en knapp här
+## skickar SAMMA tangent — ingen spelmekanik ändras, och tangentbordet fungerar som förut.
 ##
-## Knapparna ritas i den logiska 480x270-ytan och skalas med vyn. De syns bara när pekskärm finns
-## (`DISPLAY = touch`), eller när `touch=1` ges på kommandoraden för att kunna mäta dem i ett prov.
+## LAYOUTEN RÄKNAS I ETT RUTNÄT (M270). Första versionen lade knapparna med fasta förskjutningar i
+## radier, och på en bred telefon gled styrkorset ihop: "upp" och "vänster" delade pixlar. Nu räknas
+## varje knapp ur ett centrum och ett mellanrum, och `krockar()` mäter att inga två rutor överlappar.
+##
+## ENTER-KNAPPEN (M270): gaten och trappan svarar på Enter/Space. Utan den gick det inte att gå ut
+## ur byn på en telefon.
 
-const R := 15.0                       ## knappens radie i logiska px
-const MARG := 10.0
-## Riktningar och vad de heter i spelet: styrkorset till vänster, handlingar till höger.
-const STYR := {"upp": KEY_W, "ned": KEY_S, "vanster": KEY_A, "hoger": KEY_D}
+const MIN_R := 24.0
+const MAX_R := 78.0
+const KNAPPAR := {
+	"upp": KEY_W, "ned": KEY_S, "vanster": KEY_A, "hoger": KEY_D,
+	"enter": KEY_ENTER, "tur": KEY_E, "spela": KEY_P,
+}
+const TECKEN := {"upp": "▲", "ned": "▼", "vanster": "◀", "hoger": "▶", "enter": "⏎", "tur": "E", "spela": "P"}
 
-var _tryck: Dictionary = {}           ## namn -> sant medan fingret ligger på knappen
-var _rutor: Dictionary = {}           ## namn -> Rect2, räknade om när vyn ändras
-var _radie := R
+var _rutor: Dictionary = {}            ## namn -> Rect2 i fönstrets pixlar
+var _tryck: Dictionary = {}            ## namn -> sant medan fingret ligger på knappen
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_räkna()
 
-func _räkna() -> void:
-	# KNAPPARNA LIGGER I FÖNSTRETS PIXLAR (M269): vyn är en SubViewport med egen skala, och en
-	# pekskärmshändelse kommer i fönstrets koordinater. Samma ruta måste gälla för ritning och träff.
+## Rutnätet: styrkors i ett plus till vänster, en kolumn med tre handlingar till höger. Allt mäts ur
+## skärmens minsta sida, så samma layout håller både i porträtt och landskap.
+func räkna() -> void:
 	var vy := size
-	var r := maxf(R, vy.y * 0.055)
-	var m := maxf(MARG, vy.y * 0.04)
-	# OVANFÖR HUD-REMSAN: den nedre listen ligger över knapparna annars (mätt: E och P hamnade under
-	# den grå ytan). 0,10 av höjden är listen plus luft.
-	var bas := vy.y - m - r - vy.y * 0.10
+	if vy.x < 1.0 or vy.y < 1.0:
+		return
+	var r: float = clampf(minf(vy.x, vy.y) * 0.062, MIN_R, MAX_R)
+	var mellan := r * 0.45
+	var steg := r * 2.0 + mellan
+	var kant := r * 0.5
+	var botten := vy.y - kant - vy.y * 0.11       # ovanför HUD:ens nedre list
+	var mitten_y := botten - steg
+	var vänster_x := kant + r + steg      # vänsterknappen börjar vid kanten, inte utanför
+	var höger_x := vy.x - kant - r
 	_rutor = {
-		"upp": Rect2(m + r * 2.0 - r, bas - r * 3.0, r * 2.0, r * 2.0),
-		"vanster": Rect2(m + r * 0.6 - r, bas - r, r * 2.0, r * 2.0),
-		"hoger": Rect2(m + r * 4.6 - r, bas - r, r * 2.0, r * 2.0),
-		"ned": Rect2(m + r * 2.0 - r, bas, r * 2.0, r * 2.0),
-		"tur": Rect2(vy.x - m - r * 3.0, bas - r, r * 2.0, r * 2.0),
-		"spela": Rect2(vy.x - m - r * 5.4, bas - r, r * 2.0, r * 2.0),
+		"upp": _ruta(Vector2(vänster_x, mitten_y - steg), r),
+		"ned": _ruta(Vector2(vänster_x, mitten_y + steg), r),
+		"vanster": _ruta(Vector2(vänster_x - steg, mitten_y), r),
+		"hoger": _ruta(Vector2(vänster_x + steg, mitten_y), r),
+		"enter": _ruta(Vector2(höger_x, mitten_y - steg), r),
+		"tur": _ruta(Vector2(höger_x, mitten_y), r),
+		"spela": _ruta(Vector2(höger_x, mitten_y + steg), r),
 	}
-	_radie = r
+
+func _ruta(c: Vector2, r: float) -> Rect2:
+	return Rect2(c - Vector2(r, r), Vector2(r * 2.0, r * 2.0))
+
+## Provet: par av knappar som delar pixlar. Ska alltid vara tomt.
+func krockar() -> Array:
+	var namn := _rutor.keys()
+	var par := []
+	for a in range(namn.size()):
+		for b in range(a + 1, namn.size()):
+			if (_rutor[namn[a]] as Rect2).intersects(_rutor[namn[b]] as Rect2):
+				par.append("%s/%s" % [namn[a], namn[b]])
+	return par
 
 func _draw() -> void:
-	_räkna()                           # knapparna följer vyns storlek, utan egen resize-signal
+	räkna()
 	var font := ThemeDB.fallback_font
 	for namn in _rutor:
 		var r: Rect2 = _rutor[namn]
 		var c := r.get_center()
+		var radie: float = r.size.x * 0.5
 		var aktiv: bool = _tryck.get(namn, false)
-		draw_circle(c, _radie, Color(0.09, 0.08, 0.10, 0.72 if not aktiv else 0.92))
-		draw_arc(c, _radie, 0.0, TAU, 24, Color(0.98, 0.76, 0.36, 0.9), 1.5)
-		var text: String = {"upp": "▲", "ned": "▼", "vanster": "◀", "hoger": "▶",
-			"tur": "E", "spela": "P"}.get(namn, "?")
-		var m := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		draw_circle(c, radie, Color(0.09, 0.08, 0.10, 0.78 if not aktiv else 0.95))
+		draw_arc(c, radie, 0.0, TAU, 28, Color(0.98, 0.76, 0.36, 0.9), 1.5)
+		var text: String = TECKEN.get(namn, "?")
+		var storlek := int(clampf(radie * 0.85, 12.0, 30.0))
+		var m := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, storlek)
 		draw_string(font, c + Vector2(-m.x * 0.5, m.y * 0.35), text,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(1, 1, 1, 0.92))
+			HORIZONTAL_ALIGNMENT_LEFT, -1, storlek, Color(1, 1, 1, 0.95))
 
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventScreenTouch):
 		return
 	var t := event as InputEventScreenTouch
-	var p := t.position
-	var träff := ""
 	for namn in _rutor:
-		if (_rutor[namn] as Rect2).has_point(p):
-			träff = namn
-			break
-	if träff.is_empty():
-		return
-	accept_event()
-	_tryck[träff] = t.pressed
-	queue_redraw()
-	# Tangenten skickas som en riktig händelse: spelet ser ingen skillnad på ett finger och ett
-	# tangenttryck, så ingen spelmekanik behöver en andra väg in.
-	var kod := 0
-	if STYR.has(träff):
-		kod = int(STYR[träff])
-	else:
-		kod = KEY_E if träff == "tur" else KEY_P
-	if t.pressed:
-		_skicka(kod, true)
-	else:
-		_skicka(kod, false)
+		if (_rutor[namn] as Rect2).has_point(t.position):
+			accept_event()
+			_tryck[namn] = t.pressed
+			queue_redraw()
+			_skicka(int(KNAPPAR[namn]), t.pressed)
+			return
 
 func _skicka(kod: int, ned: bool) -> void:
 	var e := InputEventKey.new()
