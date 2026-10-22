@@ -1085,9 +1085,10 @@ func _ready() -> void:
 	# partierna lika mycket som de ljusa och dödar rymden. Det låg på 0,25 för att facklorna var
 	# svaga — då ska facklorna upp, inte dimman. (Samma mätning gjordes i andra projektet: en
 	# osynlig sol tvättade rummet vitt och togs bort.)
-	# GL-RENDERAREN (webb) HAR INTE SSR, SSAO ELLER SSIL — de är Forward+-funktioner. En
-	# RenderingDevice finns i Vulkan och är null i Compatibility, så det är frågan att ställa.
-	var rymd_ljus: bool = RenderingServer.get_rendering_device() != null
+	# GL-RENDERAREN (webb) HAR INTE SSR, SSAO ELLER SSIL — de är Forward+-funktioner. Frågan ställs
+	# till RENDERAREN, inte till RenderingDevice: `get_rendering_device()` finns inte alls i
+	# webbexporten, och att ens nämna den gjorde att hela main.gd fick parsefel där (svart skärm).
+	var rymd_ljus: bool = RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	# SSIL LJUSTE UPP HÖRNEN och GL har den inte, så webb-bygget blir mörkare där (mätt: 15 % av vyn
 	# i helsvart mot 0 % i Vulkan). Ett försök att lyfta ambientljuset till 0,14 stängde INTE gapet
 	# (16,4 % svart, medelljus −2 — inom lyktans flimmer), så det står kvar på 0,08. Skillnaden är
