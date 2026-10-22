@@ -405,6 +405,8 @@ var shell := "hem"              ## hem | butik | karta | körning. Bara körning
 const SSAA_LÄGE := [1.0, 1.35, 1.75]
 var _ssaa := 1.0 if OS.get_environment("HC_TEST") == "1" else 1.75
 var _ssaa_från_flagga := false
+var _touch_prov := false               ## `touch=1` tvingar fram tryckknapparna (prov och mätning)
+var tryck: Control                     ## tryckknapparna för pekskärm (M269)
 ## Den FAKTISKA supersamplingen just nu (M189). Byn och menyn är en färdig bild i sin egen
 ## upplösning — att rita den 1,5× och skala ned igen är ren förlust. Där är den 1,0, och då ritas
 ## konsten 1:1 i fönstret. 3D:n har inget att förlora på 1,5.
@@ -897,6 +899,11 @@ func _ready() -> void:
 	# för nytt sparfilsläge säger ifrån i klartext i stället för att tyst spela som ny spelare.
 	meta = Meta.load_or_new()
 	_sätt_grafik()                 # sparat grafikläge gäller från första bildrutan (M268)
+	# PEKSKÄRM TAR MEDEL SOM TAK (M269): en telefon klarar sällan 1,75x på full skärm, och en
+	# webbläsare på mobil är den svagaste maskinen spelet körs på. Det sparade valet får dra ned,
+	# aldrig upp.
+	if DisplayServer.is_touchscreen_available() and not _ssaa_från_flagga:
+		_ssaa = minf(_ssaa, 1.35)
 	if not meta.last_error.is_empty():
 		push_warning("meta: %s" % meta.last_error)
 		print("meta: %s" % meta.last_error)
@@ -1007,6 +1014,8 @@ func _ready() -> void:
 			# bara när pekaren står över ett hus, och en provbild har ingen pekare — utan flaggan
 			# går glöden inte att fotografera alls.
 			_byhov_prov = maxi(0, int(f.substr(6)))
+		elif f.begins_with("touch="):
+			_touch_prov = f.substr(6) == "1"
 		elif f.begins_with("ssaa="):
 			_ssaa = clampf(float(f.substr(5)), 1.0, 2.0)
 			_ssaa_från_flagga = true
@@ -9444,6 +9453,9 @@ func _placera_vy() -> void:
 	# samma faktor — annars visades bara det övre vänstra hörnet av vyn. Mätt på kartskärmen: is-sjön
 	# låg på 67 % av bredden och 79 % av höjden, mot 41 % och 61 % i konsten; alltså ett utsnitt.
 	_vy_korg.scale = Vector2.ONE / _ssaa_aktuell
+	if tryck != null:
+		tryck.size = get_viewport().get_visible_rect().size
+		tryck.queue_redraw()
 	if hud != null:
 		hud.transform = Transform2D(0.0, Vector2(skala * _ssaa_aktuell, skala * _ssaa_aktuell), 0.0, Vector2.ZERO)
 		if crt != null:
@@ -10069,6 +10081,12 @@ func _build_hud() -> void:
 	by_view.vald.connect(_på_plats)
 	by_view.visible = false
 	hud.add_child(by_view)
+	# TRYCKKNAPPAR (M269): bara där det finns en pekskärm, eller när provet ber om dem.
+	if DisplayServer.is_touchscreen_available() or _touch_prov:
+		tryck = load("res://ui/touch.gd").new()
+		tryck.name = "tryck"
+		tryck.size = get_viewport().get_visible_rect().size
+		_runt.add_child(tryck)
 	# Trädet (M94): egen vy med ikoner. Ligger i samma lager som byn och kartan — det är en hel
 	# skärm, inte en panel, och det är där man ser hela trädet på en gång.
 	trad_view = TreeView.new()
