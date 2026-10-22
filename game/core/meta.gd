@@ -83,6 +83,9 @@ var last_error := ""              ## satt när filen fanns men inte gick att lä
 ## spelet, och en spelare som inte letat upp alternativen ska få dem.
 var crt_på := false        ## RETIRED: CRT-lagret slås inte på längre (Alex 19/10); fältet står kvar för äldre sparfilers skull
 var musik_på := true
+## GRAFIKLÄGE (M268): 0 = låg (ingen supersampling), 1 = medel (1,35x), 2 = hög (1,75x).
+## Upplösningen är det som kostar mest, och den sätts i EN siffra i main.gd (`_ssaa`).
+var grafik := 2
 ## Den SPARADE KÖRNINGEN: "LADDA SPEL" i menyn återupptar den. Id:n och tal, inte kortobjekt — korten
 ## byggs ur datat igen, så en sparfil som bara bär id:n inte kan ljuga om vad ett kort gör när datat
 ## ändras. Tom = ingen körning att fortsätta (då är raden i menyn mörk och säger varför).
@@ -150,6 +153,7 @@ static func load_or_new(path: String = PATH) -> Meta:
 	# (på/på/ingen körning) är samma sak som en ny spelare.
 	m.crt_på = false                        # CRT är avstängt; en gammal sparfil får inte slå på det igen
 	m.musik_på = bool(parsed.get("musik", true))
+	m.grafik = clampi(int(parsed.get("grafik", 2)), 0, 2)
 	var sparad = parsed.get("korning", {})
 	m.korning = sparad if typeof(sparad) == TYPE_DICTIONARY else {}
 	# Boxens garanti kom i version 6 (önskemål 24). En äldre fil har inga boxar räknade, och noll
@@ -1198,7 +1202,7 @@ func to_dict() -> Dictionary:
 		"steg_max": steg_max.duplicate(), "steg_valt": steg_valt.duplicate(),
 		"vad_valt": vad_valt.duplicate(), "dagens_datum": dagens_datum,
 		"uppdrag_kvitterade": uppdrag_kvitterade.duplicate(),
-		"crt": crt_på, "musik": musik_på, "korning": korning.duplicate(true)}
+		"crt": crt_på, "musik": musik_på, "grafik": grafik, "korning": korning.duplicate(true)}
 
 func save(path: String = PATH) -> bool:
 	var tmp := path + ".tmp"

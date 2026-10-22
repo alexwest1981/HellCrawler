@@ -400,7 +400,11 @@ var shell := "hem"              ## hem | butik | karta | körning. Bara körning
 ## fyllnad och tre prov hann inte klart (exit 124: test_dungeon, test_strid, test_tat). Proverna mäter
 ## LOGIK och layout, och layouten räknas i logiska rutor (`_vy_mått` delar bort `_ssaa`), så de mäter
 ## samma sak vid 1,0. `ssaa=`-flaggan kan sätta den för hand även i prov.
+## SUPERSAMPLINGEN (M268): grafikläget i ALTERNATIV väljer den, och `ssaa=` på kommandoraden
+## överrider (prov och mätningar). 1,0 = ingen uppskalning alls.
+const SSAA_LÄGE := [1.0, 1.35, 1.75]
 var _ssaa := 1.0 if OS.get_environment("HC_TEST") == "1" else 1.75
+var _ssaa_från_flagga := false
 ## Den FAKTISKA supersamplingen just nu (M189). Byn och menyn är en färdig bild i sin egen
 ## upplösning — att rita den 1,5× och skala ned igen är ren förlust. Där är den 1,0, och då ritas
 ## konsten 1:1 i fönstret. 3D:n har inget att förlora på 1,5.
@@ -409,7 +413,7 @@ const SKAL_LÄGEN := ["hem", "butik", "vardshus", "smed", "karta", "album", "juv
 	"banverkstad", "trad", "upplas"]
 ## Raderna i ALTERNATIV-panelen: språk, CRT, musik och spår (M54). Byggs på ett ställe och fylls
 ## på ett ställe — antalet får inte stå som ett tal på två ställen.
-const ALT_RADER := 3
+const ALT_RADER := 4
 ## Krediteringen (TACK TILL): paketlistan läses ur data/credits.json, och bredden är den samma för varje
 ## rad så att panelen får EN bredd att centrera (en rad som fick sin egen bredd gav en trappstegskant).
 const CREDITS_PATH := "res://data/credits.json"
@@ -892,6 +896,7 @@ func _ready() -> void:
 	# Metan läses EN gång, innan första körningen: guld, ranger och sparfilen. Ett trasigt eller
 	# för nytt sparfilsläge säger ifrån i klartext i stället för att tyst spela som ny spelare.
 	meta = Meta.load_or_new()
+	_sätt_grafik()                 # sparat grafikläge gäller från första bildrutan (M268)
 	if not meta.last_error.is_empty():
 		push_warning("meta: %s" % meta.last_error)
 		print("meta: %s" % meta.last_error)
@@ -1004,6 +1009,7 @@ func _ready() -> void:
 			_byhov_prov = maxi(0, int(f.substr(6)))
 		elif f.begins_with("ssaa="):
 			_ssaa = clampf(float(f.substr(5)), 1.0, 2.0)
+			_ssaa_från_flagga = true
 		elif f.begins_with("msaa="):
 			_msaa = Viewport.MSAA_DISABLED if f.substr(5) == "0" else Viewport.MSAA_4X
 		elif f.begins_with("filter="):
@@ -4079,6 +4085,9 @@ func _rita_alternativ() -> void:
 		# Jukeboxen (M54). Spåret står med namn, och raden byter låt — menyns musik spelar ju redan,
 		# så en ändring hörs direkt i stället för att sparas till senare.
 		Tr.t("ui.alternativ.spar", "spår: %s") % (musik.nuvarande() if musik != null else ""),
+		# GRAFIKLÄGET (M268): väljer supersamplingen. Högst upp i listan är dyrast, och en spelare
+		# med en svag maskin ska kunna sänka den utan att gå in i en konfigurationsfil.
+		Tr.t("ui.alternativ.grafik", "grafik: %s") % Tr.t("ui.grafik.%d" % int(meta.grafik), "?"),
 	]
 	# CRT-RADEN ÄR BORTA (Alex 19/10): *"Jag tror vi skall skippa crt-effekten, den förvränger och får
 	# det bara att se 'lortigt' ut, mindre genomtänkt."* Lagret finns kvar i koden (mätningar och
@@ -4102,6 +4111,11 @@ func _alt_byt(i: int) -> void:
 			elif not meta.musik_på and musik.playing:
 				musik.stop()
 			meta.save()
+		3:
+			# GRAFIKLÄGET: hög -> medel -> låg -> hög. Sätts direkt, så ändringen syns i bild.
+			meta.grafik = wrapi(int(meta.grafik) - 1, 0, 3) if int(meta.grafik) > 0 else 2
+			meta.save()
+			_sätt_grafik()
 		2:
 			# Nästa spår i spellistan. Alla sju (eller fler) ligger i mappen, så raden räknar upp
 			# och lägger sig i ringen: den sista går till den första.
@@ -4110,6 +4124,13 @@ func _alt_byt(i: int) -> void:
 				meta.musik_på = true
 				meta.save()
 	_rita_alternativ()
+
+func _sätt_grafik() -> void:
+	if _ssaa_från_flagga:
+		return                      # mätningen äger siffran
+	_ssaa = float(SSAA_LÄGE[clampi(int(meta.grafik), 0, 2)])
+	if _vy != null:
+		_placera_vy()             # vyn finns inte än när läget läses i _ready
 
 func _alternativ_tangent(key: int) -> void:
 	if key == KEY_ESCAPE:
