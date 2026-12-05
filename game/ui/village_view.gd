@@ -1470,10 +1470,12 @@ func _ring_titta(i: int) -> void:
 	# utan man skall kunna stå å bli yr i huvudet om man så vill"*. Kameran följer nu `_rot` som är ett
 	# obegränsat varvtal i steg om en plats — den viker aldrig och stannar aldrig, och husen kommer
 	# tillbaka när varvet är fullt. Riktningen är NEGATIV så D går åt höger och A åt vänster.
+	# Ingen egen utjämning här (M271): `_rot` är redan mjukad en gång per bildruta, och en andra
+	# efterföljning ovanpå gav dubbel dämpning — kameran smög ifrån och sackade in, vilket kändes som
+	# slö acceleration och lång inbromsning. Kameran läser målet direkt.
 	var n := float(max(1, _synliga.size()))
 	var mål: float = PI - TAU * _rot / n
-	var skillnad: float = mål - _kam_vinkel
-	_kam_vinkel += skillnad * 0.25
+	_kam_vinkel = mål
 	_ring_kam.rotation = Vector3(0.0, _kam_vinkel, 0.0)
 
 ## KARUSELLEN (M202). Alex: *"Det är ännu ingen karusell"*. Byggnaderna står på en RING kring

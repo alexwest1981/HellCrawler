@@ -9445,7 +9445,10 @@ func _placera_vy() -> void:
 	# Bara den MÅLADE byn ritas 1:1 (M189); 3D-byn vill ha supersamplingen.
 	_ssaa_aktuell = 1.0 if (shell == "hem" and not VillageView.BY3D) else _ssaa
 	_vy.size = Vector2i(int(bredd * _ssaa_aktuell), int(höjd * _ssaa_aktuell))
-	_vy_korg.size = Vector2(bredd, höjd)
+	# KORGEN FÅR TEXTURENS MÅTT (M271): containern klipper mot sin EGEN ruta, och skalningen krymper
+	# både rutan och dess innehåll. Gavs den fönstermått blev den nedskalade rutan bara 930*0,571 =
+	# 531 px hög, alltså halva skärmen — och baren (och dess text) hamnade mitt i bilden.
+	_vy_korg.size = Vector2(bredd, höjd) * _ssaa_aktuell
 	# NEDSKALNINGEN: korgen ritar den större texturen i sin ruta. LINJÄR (inte NEAREST) är hela
 	# poängen — det är den som gör 1,5× till mjuka kanter i stället för hårda pixlar.
 	_vy_korg.texture_filter = (CanvasItem.TEXTURE_FILTER_NEAREST if _ssaa_aktuell <= 1.0

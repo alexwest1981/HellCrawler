@@ -74,16 +74,23 @@ func _init() -> void:
 		#    som hamnar i bild — inte en ram runt omkring.
 		var yta := v.kartyta()
 		var vy := v.size
-		check(yta.position.y <= 0.5 and yta.position.x <= 0.5,
-			"%s: kartytan når vyns över- och vänsterkant" % namn,
+		# HELA BILDEN RYMS (M262/M265): kartytan ska ligga INNANFÖR vyn och ovanför remsan, och
+		# proportionerna bevaras. Förut krävde provet "kant i kant" — det var inzoomningen som
+		# skars av, och Alex' krav är det motsatta: full uppsikt över hela kartan.
+		var fri := v.kort_ruta().position.y
+		check(yta.position.x >= -0.5 and yta.position.y >= -0.5,
+			"%s: kartytan börjar innanför vyn" % namn,
 			"x %.0f, y %.0f" % [yta.position.x, yta.position.y])
-		check(yta.end.x >= vy.x - 0.5 and yta.end.y >= vy.y - 0.5,
-			"%s: och vyns under- och högerkant (kant i kant nertill)" % namn,
-			"x %.0f av %.0f, y %.0f av %.0f" % [yta.end.x, vy.x, yta.end.y, vy.y])
-		check(yta.size.y >= vy.y - 1.0,
-			"%s: kartans andel av höjden" % namn,
-			"%.0f %% (%.0f av %.0f spelpixlar)" % [100.0 * yta.size.y / maxf(1.0, vy.y),
-				yta.size.y, vy.y])
+		check(yta.end.x <= vy.x + 0.5 and yta.end.y <= fri + 0.5,
+			"%s: och slutar innanför vyn, ovanför remsan" % namn,
+			"x %.0f av %.0f, y %.0f av %.0f" % [yta.end.x, vy.x, yta.end.y, fri])
+		check(absf(yta.size.x - vy.x) <= 1.0 or absf(yta.size.y - fri) <= 1.0,
+			"%s: bilden fyller ena riktningen (contain, inte utsnitt)" % namn,
+			"%.0f x %.0f i %.0f x %.0f" % [yta.size.x, yta.size.y, vy.x, fri])
+		var förhållande := yta.size.x / maxf(1.0, yta.size.y)
+		check(absf(förhållande - 1280.0 / 720.0) < 0.02,
+			"%s: proportionerna är kartans (16:9), inte utdragna" % namn,
+			"%.3f" % förhållande)
 		# 2) REMSAN: i vyns nederkant (inget under den) och tunn nog att vara ett överlägg.
 		var rem := v.kort_ruta()
 		check(absf(rem.end.y - vy.y) <= 0.5, "%s: remsan slutar på vyns nederkant" % namn,
